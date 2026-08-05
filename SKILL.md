@@ -323,8 +323,9 @@ atlassian jira move-to-sprint <sprintId> <issueKey> [<issueKey> ...]
 ### Comments
 
 ```bash
-# List comments on an issue
+# List comments on an issue (defaults to the 10 most recent)
 atlassian jira comments CARD-42
+atlassian jira comments CARD-42 --limit 25
 
 # Add a comment (requires confirmation)
 atlassian jira comment CARD-42 -t "Blocked on CARD-10, investigating."
@@ -350,8 +351,9 @@ Use `jira link-types` first if you are unsure which link type name to use — li
 ### Work logs
 
 ```bash
-# List work log entries on an issue
+# List work log entries on an issue (defaults to the 10 most recent)
 atlassian jira worklogs CARD-42
+atlassian jira worklogs CARD-42 --limit 25
 
 # Log time worked (requires confirmation)
 atlassian jira log CARD-42 --time "2h"
@@ -403,3 +405,4 @@ The CLI exits with a non-zero code and a clear error message on failure:
 - Use `--description-file` to load a long description from disk instead of passing it inline; combine with `--description-format markdown` for `.md` files.
 - Use `--description-adf-file` to pass a pre-built ADF JSON document directly (no format flag needed).
 - Run `jira validate-adf <file>` to check an ADF JSON file and preview its plain-text rendering before submitting it to Jira.
+- `jira comments` and `jira worklogs` only show the 10 most recent entries by default to avoid flooding output on long-lived issues — pass `--limit` for more history.
