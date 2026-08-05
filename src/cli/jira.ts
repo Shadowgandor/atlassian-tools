@@ -3,7 +3,7 @@ import { Command } from "commander";
 import chalk from "chalk";
 import { loadConfigFromEnv } from "../core/auth.js";
 import { JiraClient } from "../jira/client.js";
-import { markdownToAdf, validateAdf, descriptionToAdf, adfToText } from "../jira/helpers.js";
+import { markdownToAdf, validateAdf, descriptionToAdf, adfToText, formatIssueDetail, formatFieldValue } from "../jira/helpers.js";
 import { JiraIssue, JiraSprint, DescriptionFormat } from "../jira/types.js";
 import { handleError, confirm } from "./helpers.js";
 
@@ -20,9 +20,12 @@ function formatIssue(issue: JiraIssue): string {
   );
 }
 
+function baseUrl(): string {
+  return process.env.ATLASSIAN_URL ?? process.env.CONFLUENCE_URL?.replace(/\/wiki\/?$/, "") ?? "";
+}
+
 function issueUrl(issueKey: string): string {
-  const base = process.env.ATLASSIAN_URL ?? process.env.CONFLUENCE_URL?.replace(/\/wiki\/?$/, "") ?? "";
-  return `${base}/browse/${issueKey}`;
+  return `${baseUrl()}/browse/${issueKey}`;
 }
 
 async function resolveDescription(opts: {
@@ -347,8 +350,9 @@ export function registerJiraCommands(program: Command) {
 
   jira
     .command("view <issueKey>")
-    .description("View an issue by key")
+    .description("View an issue by key: known fields and description in full, plus every other populated field (including custom fields) as a compact preview")
     .option("--json", "Output raw JSON")
+    .option("--full", "Show full, untruncated values for other (non-standard) fields instead of short previews")
     .action(async (issueKey: string, opts) => {
       try {
         const client = createClient();
@@ -356,14 +360,25 @@ export function registerJiraCommands(program: Command) {
         if (opts.json) {
           console.log(JSON.stringify(issue, null, 2));
         } else {
-          console.log(formatIssue(issue));
-          const desc = client.descriptionToText(issue);
-          if (desc) {
-            console.log(chalk.dim("─".repeat(60)));
-            console.log(desc);
-          }
+          const otherFields = await client.getIssueOtherFields(issue);
+          console.log(formatIssueDetail(issue, otherFields, baseUrl(), Boolean(opts.full)));
+        }
+      } catch (err) {
+        handleError(err);
+      }
+    });
+
+  jira
+    .command("field-values <issueKey> <fields...>")
+    .description("Get the full, untruncated value of specific fields on an issue by field id (e.g. 'description', 'customfield_10032'). Use 'jira view' first to see which field ids have data.")
+    .action(async (issueKey: string, fields: string[]) => {
+      try {
+        const client = createClient();
+        const raw = await client.getIssueRawFields(issueKey, fields);
+        for (const id of fields) {
+          console.log(chalk.bold(id) + ":");
+          console.log(formatFieldValue(raw[id]) || "(empty)");
           console.log();
-          console.log(chalk.cyan(issueUrl(issue.key)));
         }
       } catch (err) {
         handleError(err);

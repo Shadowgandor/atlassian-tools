@@ -213,9 +213,25 @@ atlassian jira list --type Bug --limit 10
 
 ### View an issue
 
+Shows known fields (summary, status, priority, assignee, reporter, labels, description) in full, plus every other populated field — including custom fields — as a compact `id (name): preview` line, so you can see what data exists on an issue (e.g. story points, sprint, any org-specific custom field) without guessing field names.
+
 ```bash
 atlassian jira view CARD-42
+
+# Full, untruncated values for the "other fields" section too
+atlassian jira view CARD-42 --full
+
+# Raw JSON (every field, unformatted)
 atlassian jira view CARD-42 --json
+```
+
+### Get specific field values
+
+Once `jira view` shows you a field id you need in full (e.g. a custom field truncated in the preview), fetch it directly instead of re-running `view --full`:
+
+```bash
+atlassian jira field-values CARD-42 description
+atlassian jira field-values CARD-42 customfield_10032 customfield_10050
 ```
 
 ### Create an issue (requires confirmation)
@@ -406,3 +422,4 @@ The CLI exits with a non-zero code and a clear error message on failure:
 - Use `--description-adf-file` to pass a pre-built ADF JSON document directly (no format flag needed).
 - Run `jira validate-adf <file>` to check an ADF JSON file and preview its plain-text rendering before submitting it to Jira.
 - `jira comments` and `jira worklogs` only show the 10 most recent entries by default to avoid flooding output on long-lived issues — pass `--limit` for more history.
+- `jira view` shows short previews of custom/other fields by default to keep output compact on Jira instances with many custom fields — pass `--full` when you need the complete, untruncated values.
