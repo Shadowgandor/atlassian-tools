@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { loadConfigFromEnv } from "../core/index.js";
 import { JiraClient } from "../jira/client.js";
-import { formatFieldValue } from "../jira/helpers.js";
+import { formatFieldValue, formatIssueDetail } from "../jira/helpers.js";
 import { formatError, baseUrl } from "./helpers.js";
 
 let _client: JiraClient | null = null;
@@ -49,30 +49,17 @@ export function registerJiraTools(server: McpServer): void {
 
   server.tool(
     "jira_get_issue",
-    "Get a Jira issue by key, returning summary, status, assignee, and description. For other fields (custom fields, sprint, story points, etc.), use jira_get_issue_fields to discover what's available and jira_get_issue_field_values to fetch it.",
-    { issueKey: z.string().describe("The issue key (e.g. 'PROJ-123')") },
-    async ({ issueKey }) => {
+    "Get a Jira issue by key: summary, status, assignee, reporter, labels, and description in full, plus every other populated field (including custom fields) as a compact 'id (name): preview' line. Pass full: true to get complete, untruncated values for those other fields too instead of short previews — useful once you know you need deep detail on specific custom fields. For just one or two known fields, jira_get_issue_field_values is cheaper.",
+    {
+      issueKey: z.string().describe("The issue key (e.g. 'PROJ-123')"),
+      full: z.boolean().optional().describe("Return full, untruncated values for the other (non-standard) fields instead of short previews (default false)"),
+    },
+    async ({ issueKey, full }) => {
       try {
         const client = getClient();
         const issue = await client.getIssue(issueKey);
-        const desc = client.descriptionToText(issue);
-        const base = baseUrl();
-        const text = [
-          `Key: ${issue.key}`,
-          `Summary: ${issue.fields.summary}`,
-          `Type: ${issue.fields.issuetype.name}`,
-          `Status: ${issue.fields.status.name}`,
-          `Priority: ${issue.fields.priority?.name ?? "—"}`,
-          `Assignee: ${issue.fields.assignee?.displayName ?? "Unassigned"}`,
-          `Reporter: ${issue.fields.reporter?.displayName ?? "—"}`,
-          `Labels: ${issue.fields.labels?.join(", ") || "—"}`,
-          `Created: ${issue.fields.created}`,
-          `Updated: ${issue.fields.updated}`,
-          `URL: ${base}/browse/${issue.key}`,
-          "",
-          "--- Description ---",
-          desc || "(empty)",
-        ].join("\n");
+        const otherFields = await client.getIssueOtherFields(issue);
+        const text = formatIssueDetail(issue, otherFields, baseUrl(), full ?? false);
         return { content: [{ type: "text", text }] };
       } catch (err) {
         return { content: [{ type: "text", text: formatError(err) }], isError: true };
@@ -81,23 +68,8 @@ export function registerJiraTools(server: McpServer): void {
   );
 
   server.tool(
-    "jira_get_issue_fields",
-    "List every non-empty field on a Jira issue (id, human-readable name, short preview) — including custom fields. Use this to discover what data exists on an issue before fetching full values with jira_get_issue_field_values, instead of guessing field names.",
-    { issueKey: z.string().describe("The issue key (e.g. 'PROJ-123')") },
-    async ({ issueKey }) => {
-      try {
-        const entries = await getClient().getIssueFieldsSummary(issueKey);
-        const text = entries.map((e) => `${e.id} (${e.name}): ${e.preview}`).join("\n");
-        return { content: [{ type: "text", text: text || "No fields with data found." }] };
-      } catch (err) {
-        return { content: [{ type: "text", text: formatError(err) }], isError: true };
-      }
-    },
-  );
-
-  server.tool(
     "jira_get_issue_field_values",
-    "Get the full, untruncated value of specific fields on a Jira issue by field id (e.g. 'description', 'customfield_10032'). Use jira_get_issue_fields first to find which field ids have data.",
+    "Get the full, untruncated value of specific fields on a Jira issue by field id (e.g. 'description', 'customfield_10032'). Use jira_get_issue first to see which field ids have data.",
     {
       issueKey: z.string().describe("The issue key (e.g. 'PROJ-123')"),
       fields: z.array(z.string()).describe("Field ids to fetch, e.g. ['description', 'customfield_10032']"),

@@ -23,9 +23,15 @@ import {
   IssueUpdateInput,
   IssueSearchOptions,
   JiraFieldMeta,
-  JiraFieldPreview,
+  JiraFieldEntry,
 } from "./types.js";
-import { textToAdf, adfToText, buildJql, descriptionToAdf, isFieldEmpty, previewFieldValue } from "./helpers.js";
+import { textToAdf, adfToText, buildJql, descriptionToAdf, isFieldEmpty } from "./helpers.js";
+
+// Fields already surfaced in full by getIssue()'s curated output — excluded from getIssueOtherFields.
+const KNOWN_FIELD_IDS = new Set([
+  "summary", "description", "status", "issuetype", "priority",
+  "assignee", "reporter", "created", "updated", "labels",
+]);
 
 interface JiraSearchResponse {
   issues: JiraIssue[];
@@ -159,21 +165,13 @@ export class JiraClient {
     return this.fieldMetaCache;
   }
 
-  async getIssueFieldsSummary(issueKey: string): Promise<JiraFieldPreview[]> {
-    const [issue, fieldMeta] = await Promise.all([
-      this.http.request<{ fields: Record<string, unknown> }>(
-        `/rest/api/3/issue/${encodeURIComponent(issueKey)}`,
-      ),
-      this.listFields(),
-    ]);
+  async getIssueOtherFields(issue: JiraIssue): Promise<JiraFieldEntry[]> {
+    const fieldMeta = await this.listFields();
     const nameById = new Map(fieldMeta.map((f) => [f.id, f.name]));
-    return Object.entries(issue.fields)
-      .filter(([, value]) => !isFieldEmpty(value))
-      .map(([id, value]) => ({
-        id,
-        name: nameById.get(id) ?? id,
-        preview: previewFieldValue(value),
-      }));
+    const rawFields = issue.fields as unknown as Record<string, unknown>;
+    return Object.entries(rawFields)
+      .filter(([id, value]) => !KNOWN_FIELD_IDS.has(id) && !isFieldEmpty(value))
+      .map(([id, value]) => ({ id, name: nameById.get(id) ?? id, value }));
   }
 
   async getIssueRawFields(issueKey: string, fieldIds: string[]): Promise<Record<string, unknown>> {

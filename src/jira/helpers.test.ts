@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { textToAdf, adfToText, buildJql, markdownToAdf, validateAdf, descriptionToAdf, isFieldEmpty, formatFieldValue, previewFieldValue } from "./helpers.js";
+import { textToAdf, adfToText, buildJql, markdownToAdf, validateAdf, descriptionToAdf, isFieldEmpty, formatFieldValue, previewFieldValue, formatIssueDetail } from "./helpers.js";
+import { JiraIssue, JiraFieldEntry } from "./types.js";
 
 describe("textToAdf", () => {
   it("converts a single paragraph", () => {
@@ -383,5 +384,65 @@ describe("previewFieldValue", () => {
 
   it("does not truncate values within the limit", () => {
     expect(previewFieldValue("short", 20)).toBe("short");
+  });
+});
+
+describe("formatIssueDetail", () => {
+  const issue: JiraIssue = {
+    id: "1",
+    key: "PROJ-1",
+    self: "",
+    fields: {
+      summary: "Fix login bug",
+      description: { type: "doc", version: 1, content: [{ type: "paragraph", content: [{ type: "text", text: "Users can't log in" }] }] },
+      status: { name: "In Progress" },
+      issuetype: { name: "Bug" },
+      priority: { name: "High" },
+      assignee: { displayName: "Jane Doe", accountId: "1" },
+      reporter: { displayName: "John Smith" },
+      created: "2024-01-01",
+      updated: "2024-01-02",
+      labels: ["backend", "urgent"],
+    },
+  };
+
+  it("renders the known fields and description with no 'Other fields' section when none are given", () => {
+    const text = formatIssueDetail(issue, [], "https://team.atlassian.net", false);
+    expect(text).toContain("Key: PROJ-1");
+    expect(text).toContain("Summary: Fix login bug");
+    expect(text).toContain("Priority: High");
+    expect(text).toContain("Assignee: Jane Doe");
+    expect(text).toContain("Labels: backend, urgent");
+    expect(text).toContain("URL: https://team.atlassian.net/browse/PROJ-1");
+    expect(text).toContain("--- Description ---\nUsers can't log in");
+    expect(text).not.toContain("--- Other fields ---");
+  });
+
+  it("shows short previews of other fields by default", () => {
+    const otherFields: JiraFieldEntry[] = [
+      { id: "customfield_10032", name: "Story point estimate", value: 5 },
+      { id: "customfield_10050", name: "Notes", value: "a".repeat(200) },
+    ];
+    const text = formatIssueDetail(issue, otherFields, "https://team.atlassian.net", false);
+    expect(text).toContain("--- Other fields ---");
+    expect(text).toContain("customfield_10032 (Story point estimate): 5");
+    expect(text).toContain(`customfield_10050 (Notes): ${"a".repeat(120)}…`);
+  });
+
+  it("shows full untruncated values of other fields when full is true", () => {
+    const otherFields: JiraFieldEntry[] = [
+      { id: "customfield_10050", name: "Notes", value: "a".repeat(200) },
+    ];
+    const text = formatIssueDetail(issue, otherFields, "https://team.atlassian.net", true);
+    expect(text).toContain(`customfield_10050 (Notes): ${"a".repeat(200)}`);
+    expect(text).not.toContain("…");
+  });
+
+  it("prints (empty) for an empty description and for empty other-field values", () => {
+    const bare: JiraIssue = { ...issue, fields: { ...issue.fields, description: null } };
+    const otherFields: JiraFieldEntry[] = [{ id: "customfield_10099", name: "Blank field", value: "" }];
+    const text = formatIssueDetail(bare, otherFields, "https://team.atlassian.net", false);
+    expect(text).toContain("--- Description ---\n(empty)");
+    expect(text).toContain("customfield_10099 (Blank field): (empty)");
   });
 });

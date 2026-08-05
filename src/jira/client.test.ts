@@ -308,29 +308,30 @@ describe("JiraClient.listFields", () => {
   });
 });
 
-describe("JiraClient.getIssueFieldsSummary", () => {
-  it("filters out empty fields and maps custom field ids to names", async () => {
-    mockRequest
-      .mockResolvedValueOnce({
-        fields: {
-          summary: "Fix login bug",
-          description: null,
-          labels: [],
-          customfield_10032: 5,
-          customfield_10099: "",
-        },
-      })
-      .mockResolvedValueOnce([
-        { id: "summary", name: "Summary", custom: false },
-        { id: "customfield_10032", name: "Story point estimate", custom: true },
-        { id: "customfield_10099", name: "Empty text field", custom: true },
-      ]);
+describe("JiraClient.getIssueOtherFields", () => {
+  it("excludes known/empty fields, maps custom field ids to names, and returns raw values", async () => {
+    mockRequest.mockResolvedValueOnce([
+      { id: "summary", name: "Summary", custom: false },
+      { id: "customfield_10032", name: "Story point estimate", custom: true },
+      { id: "customfield_10099", name: "Empty text field", custom: true },
+    ]);
 
-    const result = await new JiraClient(config).getIssueFieldsSummary("PROJ-1");
+    const issue = {
+      key: "PROJ-1",
+      fields: {
+        summary: "Fix login bug",
+        description: null,
+        labels: [],
+        customfield_10032: 5,
+        customfield_10099: "",
+      },
+    } as unknown as import("./types.js").JiraIssue;
 
+    const result = await new JiraClient(config).getIssueOtherFields(issue);
+
+    expect(mockRequest).toHaveBeenCalledTimes(1);
     expect(result).toEqual([
-      { id: "summary", name: "Summary", preview: "Fix login bug" },
-      { id: "customfield_10032", name: "Story point estimate", preview: "5" },
+      { id: "customfield_10032", name: "Story point estimate", value: 5 },
     ]);
   });
 });

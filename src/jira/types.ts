@@ -30,10 +30,10 @@ export interface JiraFieldMeta {
   custom: boolean;
 }
 
-export interface JiraFieldPreview {
+export interface JiraFieldEntry {
   id: string;
   name: string;
-  preview: string;
+  value: unknown;
 }
 
 export interface JiraTransition {

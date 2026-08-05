@@ -1,4 +1,4 @@
-import { DescriptionFormat, IssueSearchOptions } from "./types.js";
+import { DescriptionFormat, IssueSearchOptions, JiraIssue, JiraFieldEntry } from "./types.js";
 
 // ── Internal ADF node types ─────────────────────────────────────────────────
 
@@ -337,6 +337,39 @@ export function formatFieldValue(value: unknown): string {
 export function previewFieldValue(value: unknown, maxLength = 120): string {
   const oneLine = formatFieldValue(value).replace(/\s+/g, " ").trim();
   return oneLine.length > maxLength ? `${oneLine.slice(0, maxLength)}…` : oneLine;
+}
+
+export function formatIssueDetail(
+  issue: JiraIssue,
+  otherFields: JiraFieldEntry[],
+  baseUrl: string,
+  full: boolean,
+): string {
+  const desc = adfToText(issue.fields.description);
+  const lines = [
+    `Key: ${issue.key}`,
+    `Summary: ${issue.fields.summary}`,
+    `Type: ${issue.fields.issuetype.name}`,
+    `Status: ${issue.fields.status.name}`,
+    `Priority: ${issue.fields.priority?.name ?? "—"}`,
+    `Assignee: ${issue.fields.assignee?.displayName ?? "Unassigned"}`,
+    `Reporter: ${issue.fields.reporter?.displayName ?? "—"}`,
+    `Labels: ${issue.fields.labels?.join(", ") || "—"}`,
+    `Created: ${issue.fields.created}`,
+    `Updated: ${issue.fields.updated}`,
+    `URL: ${baseUrl}/browse/${issue.key}`,
+    "",
+    "--- Description ---",
+    desc || "(empty)",
+  ];
+  if (otherFields.length > 0) {
+    lines.push("", "--- Other fields ---");
+    for (const f of otherFields) {
+      const value = full ? formatFieldValue(f.value) : previewFieldValue(f.value);
+      lines.push(`${f.id} (${f.name}): ${value || "(empty)"}`);
+    }
+  }
+  return lines.join("\n");
 }
 
 // ── Description format dispatcher ──────────────────────────────────────────
