@@ -454,12 +454,15 @@ export function registerJiraTools(server: McpServer): void {
 
   server.tool(
     "jira_list_comments",
-    "List comments on a Jira issue",
-    { issueKey: z.string().describe("The issue key (e.g. 'PROJ-123')") },
-    async ({ issueKey }) => {
+    "List the most recent comments on a Jira issue, newest included but shown oldest-first. Defaults to the 10 most recent — pass a higher limit if you need more history.",
+    {
+      issueKey: z.string().describe("The issue key (e.g. 'PROJ-123')"),
+      limit: z.number().optional().describe("Max number of most-recent comments to return (default 10)"),
+    },
+    async ({ issueKey, limit }) => {
       try {
         const client = getClient();
-        const comments = await client.listComments(issueKey);
+        const comments = await client.listComments(issueKey, limit ?? 10);
         if (comments.length === 0) {
           return { content: [{ type: "text", text: "No comments." }] };
         }
@@ -495,11 +498,14 @@ export function registerJiraTools(server: McpServer): void {
 
   server.tool(
     "jira_list_worklogs",
-    "List work log entries on a Jira issue",
-    { issueKey: z.string().describe("The issue key (e.g. 'PROJ-123')") },
-    async ({ issueKey }) => {
+    "List the most recent work log entries on a Jira issue, oldest-first. Defaults to the 10 most recent — pass a higher limit if you need more history.",
+    {
+      issueKey: z.string().describe("The issue key (e.g. 'PROJ-123')"),
+      limit: z.number().optional().describe("Max number of most-recent worklogs to return (default 10)"),
+    },
+    async ({ issueKey, limit }) => {
       try {
-        const worklogs = await getClient().listWorklogs(issueKey);
+        const worklogs = await getClient().listWorklogs(issueKey, limit ?? 10);
         if (worklogs.length === 0) {
           return { content: [{ type: "text", text: "No work logged." }] };
         }

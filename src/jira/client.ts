@@ -265,11 +265,11 @@ export class JiraClient {
 
   // ── Worklogs ─────────────────────────────────────────────────────
 
-  async listWorklogs(issueKey: string): Promise<JiraWorklog[]> {
+  async listWorklogs(issueKey: string, limit = 10): Promise<JiraWorklog[]> {
     const result = await this.http.request<{ worklogs: JiraWorklog[] }>(
       `/rest/api/3/issue/${encodeURIComponent(issueKey)}/worklog`,
     );
-    return result.worklogs;
+    return result.worklogs.slice(-limit);
   }
 
   async addWorklog(input: WorklogInput): Promise<JiraWorklog> {
@@ -320,11 +320,12 @@ export class JiraClient {
 
   // ── Comments ─────────────────────────────────────────────────────
 
-  async listComments(issueKey: string): Promise<JiraComment[]> {
+  async listComments(issueKey: string, limit = 10): Promise<JiraComment[]> {
+    const params = new URLSearchParams({ maxResults: String(limit), orderBy: "-created" });
     const result = await this.http.request<{ comments: JiraComment[] }>(
-      `/rest/api/3/issue/${encodeURIComponent(issueKey)}/comment`,
+      `/rest/api/3/issue/${encodeURIComponent(issueKey)}/comment?${params.toString()}`,
     );
-    return result.comments;
+    return result.comments.reverse();
   }
 
   async addComment(issueKey: string, text: string): Promise<JiraComment> {

@@ -601,9 +601,10 @@ export function registerJiraCommands(program: Command) {
   jira
     .command("worklogs <issueKey>")
     .description("List work log entries on an issue")
-    .action(async (issueKey: string) => {
+    .option("-l, --limit <n>", "Max number of most-recent worklogs to return", "10")
+    .action(async (issueKey: string, opts) => {
       try {
-        const worklogs = await createClient().listWorklogs(issueKey);
+        const worklogs = await createClient().listWorklogs(issueKey, Number(opts.limit));
         if (worklogs.length === 0) {
           console.log(chalk.yellow("No work logged."));
           return;
@@ -715,10 +716,11 @@ export function registerJiraCommands(program: Command) {
   jira
     .command("comments <issueKey>")
     .description("List comments on an issue")
-    .action(async (issueKey: string) => {
+    .option("-l, --limit <n>", "Max number of most-recent comments to return", "10")
+    .action(async (issueKey: string, opts) => {
       try {
         const client = createClient();
-        const comments = await client.listComments(issueKey);
+        const comments = await client.listComments(issueKey, Number(opts.limit));
         if (comments.length === 0) {
           console.log(chalk.yellow("No comments."));
           return;

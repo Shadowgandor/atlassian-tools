@@ -219,6 +219,47 @@ describe("JiraClient.listWorklogs", () => {
     await new JiraClient(config).listWorklogs("PROJ-7");
     expect(mockRequest).toHaveBeenCalledWith("/rest/api/3/issue/PROJ-7/worklog");
   });
+
+  it("defaults to the 10 most recent worklogs", async () => {
+    const worklogs = Array.from({ length: 15 }, (_, i) => ({ id: String(i), timeSpent: "1h", timeSpentSeconds: 3600, started: "" }));
+    mockRequest.mockResolvedValueOnce({ worklogs });
+    const result = await new JiraClient(config).listWorklogs("PROJ-7");
+    expect(result).toHaveLength(10);
+    expect(result[0].id).toBe("5");
+    expect(result[9].id).toBe("14");
+  });
+
+  it("respects a custom limit", async () => {
+    const worklogs = Array.from({ length: 5 }, (_, i) => ({ id: String(i), timeSpent: "1h", timeSpentSeconds: 3600, started: "" }));
+    mockRequest.mockResolvedValueOnce({ worklogs });
+    const result = await new JiraClient(config).listWorklogs("PROJ-7", 2);
+    expect(result).toEqual([worklogs[3], worklogs[4]]);
+  });
+});
+
+describe("JiraClient.listComments", () => {
+  it("requests the most recent comments newest-first, then returns them chronologically", async () => {
+    const newestFirst = [
+      { id: "3", created: "2024-01-03" },
+      { id: "2", created: "2024-01-02" },
+      { id: "1", created: "2024-01-01" },
+    ];
+    mockRequest.mockResolvedValueOnce({ comments: newestFirst });
+
+    const result = await new JiraClient(config).listComments("PROJ-1", 3);
+
+    const url = mockRequest.mock.calls[0][0] as string;
+    expect(url).toContain("maxResults=3");
+    expect(url).toContain("orderBy=-created");
+    expect(result.map((c) => c.id)).toEqual(["1", "2", "3"]);
+  });
+
+  it("defaults to a limit of 10", async () => {
+    mockRequest.mockResolvedValueOnce({ comments: [] });
+    await new JiraClient(config).listComments("PROJ-1");
+    const url = mockRequest.mock.calls[0][0] as string;
+    expect(url).toContain("maxResults=10");
+  });
 });
 
 describe("JiraClient.linkIssues", () => {
