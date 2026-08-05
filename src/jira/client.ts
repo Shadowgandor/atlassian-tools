@@ -22,8 +22,10 @@ import {
   IssueCreateInput,
   IssueUpdateInput,
   IssueSearchOptions,
+  JiraFieldMeta,
+  JiraFieldPreview,
 } from "./types.js";
-import { textToAdf, adfToText, buildJql, descriptionToAdf } from "./helpers.js";
+import { textToAdf, adfToText, buildJql, descriptionToAdf, isFieldEmpty, previewFieldValue } from "./helpers.js";
 
 interface JiraSearchResponse {
   issues: JiraIssue[];
@@ -41,6 +43,7 @@ interface JiraTransitionsResponse {
 
 export class JiraClient {
   private readonly http: AtlassianClient;
+  private fieldMetaCache: JiraFieldMeta[] | null = null;
 
   constructor(config: AtlassianConfig) {
     this.http = new AtlassianClient(config);
@@ -147,6 +150,38 @@ export class JiraClient {
     return this.http.request<JiraIssue>(
       `/rest/api/3/issue/${encodeURIComponent(issueKey)}`,
     );
+  }
+
+  async listFields(): Promise<JiraFieldMeta[]> {
+    if (!this.fieldMetaCache) {
+      this.fieldMetaCache = await this.http.request<JiraFieldMeta[]>("/rest/api/3/field");
+    }
+    return this.fieldMetaCache;
+  }
+
+  async getIssueFieldsSummary(issueKey: string): Promise<JiraFieldPreview[]> {
+    const [issue, fieldMeta] = await Promise.all([
+      this.http.request<{ fields: Record<string, unknown> }>(
+        `/rest/api/3/issue/${encodeURIComponent(issueKey)}`,
+      ),
+      this.listFields(),
+    ]);
+    const nameById = new Map(fieldMeta.map((f) => [f.id, f.name]));
+    return Object.entries(issue.fields)
+      .filter(([, value]) => !isFieldEmpty(value))
+      .map(([id, value]) => ({
+        id,
+        name: nameById.get(id) ?? id,
+        preview: previewFieldValue(value),
+      }));
+  }
+
+  async getIssueRawFields(issueKey: string, fieldIds: string[]): Promise<Record<string, unknown>> {
+    const params = new URLSearchParams({ fields: fieldIds.join(",") });
+    const result = await this.http.request<{ fields: Record<string, unknown> }>(
+      `/rest/api/3/issue/${encodeURIComponent(issueKey)}?${params.toString()}`,
+    );
+    return result.fields;
   }
 
   async searchIssues(options: IssueSearchOptions): Promise<JiraIssue[]> {

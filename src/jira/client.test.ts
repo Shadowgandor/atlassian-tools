@@ -251,6 +251,61 @@ describe("JiraClient.listBoards", () => {
   });
 });
 
+describe("JiraClient.listFields", () => {
+  it("calls the field endpoint and caches the result", async () => {
+    const fields = [{ id: "customfield_10032", name: "Story point estimate", custom: true }];
+    mockRequest.mockResolvedValueOnce(fields);
+    const client = new JiraClient(config);
+
+    const first = await client.listFields();
+    const second = await client.listFields();
+
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+    expect(mockRequest).toHaveBeenCalledWith("/rest/api/3/field");
+    expect(first).toEqual(fields);
+    expect(second).toEqual(fields);
+  });
+});
+
+describe("JiraClient.getIssueFieldsSummary", () => {
+  it("filters out empty fields and maps custom field ids to names", async () => {
+    mockRequest
+      .mockResolvedValueOnce({
+        fields: {
+          summary: "Fix login bug",
+          description: null,
+          labels: [],
+          customfield_10032: 5,
+          customfield_10099: "",
+        },
+      })
+      .mockResolvedValueOnce([
+        { id: "summary", name: "Summary", custom: false },
+        { id: "customfield_10032", name: "Story point estimate", custom: true },
+        { id: "customfield_10099", name: "Empty text field", custom: true },
+      ]);
+
+    const result = await new JiraClient(config).getIssueFieldsSummary("PROJ-1");
+
+    expect(result).toEqual([
+      { id: "summary", name: "Summary", preview: "Fix login bug" },
+      { id: "customfield_10032", name: "Story point estimate", preview: "5" },
+    ]);
+  });
+});
+
+describe("JiraClient.getIssueRawFields", () => {
+  it("requests only the specified fields and returns them", async () => {
+    mockRequest.mockResolvedValueOnce({ fields: { description: "Full text", customfield_10032: 5 } });
+
+    const result = await new JiraClient(config).getIssueRawFields("PROJ-1", ["description", "customfield_10032"]);
+
+    const url = mockRequest.mock.calls[0][0] as string;
+    expect(url).toBe("/rest/api/3/issue/PROJ-1?fields=description%2Ccustomfield_10032");
+    expect(result).toEqual({ description: "Full text", customfield_10032: 5 });
+  });
+});
+
 describe("JiraClient.issueUrl", () => {
   it("builds the browse URL from base and issue key", () => {
     const url = new JiraClient(config).issueUrl("PROJ-42", "https://myteam.atlassian.net");

@@ -24,6 +24,18 @@ export interface JiraIssue {
   };
 }
 
+export interface JiraFieldMeta {
+  id: string;
+  name: string;
+  custom: boolean;
+}
+
+export interface JiraFieldPreview {
+  id: string;
+  name: string;
+  preview: string;
+}
+
 export interface JiraTransition {
   id: string;
   name: string;

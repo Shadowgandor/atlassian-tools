@@ -301,6 +301,44 @@ export function validateAdf(adf: unknown): { valid: boolean; error?: string } {
   return { valid: true };
 }
 
+// ── Field value formatting ──────────────────────────────────────────────────
+
+function isAdfDoc(value: unknown): value is { type: "doc"; content?: unknown[] } {
+  return !!value && typeof value === "object" && (value as { type?: unknown }).type === "doc";
+}
+
+export function isFieldEmpty(value: unknown): boolean {
+  if (value === null || value === undefined) return true;
+  if (typeof value === "string") return value.trim() === "";
+  if (Array.isArray(value)) return value.length === 0;
+  if (isAdfDoc(value)) return adfToText(value).trim() === "";
+  if (typeof value === "object") return Object.keys(value as object).length === 0;
+  return false;
+}
+
+export function formatFieldValue(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (isAdfDoc(value)) return adfToText(value);
+  if (Array.isArray(value)) {
+    return value.map((item) => formatFieldValue(item)).join(", ");
+  }
+  if (typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    if (typeof obj.displayName === "string") return obj.displayName;
+    if (typeof obj.name === "string") return obj.name;
+    if (typeof obj.value === "string") return obj.value;
+    return JSON.stringify(value);
+  }
+  return String(value);
+}
+
+export function previewFieldValue(value: unknown, maxLength = 120): string {
+  const oneLine = formatFieldValue(value).replace(/\s+/g, " ").trim();
+  return oneLine.length > maxLength ? `${oneLine.slice(0, maxLength)}…` : oneLine;
+}
+
 // ── Description format dispatcher ──────────────────────────────────────────
 
 export function descriptionToAdf(text: string, format: DescriptionFormat = "plain"): unknown {

@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { loadConfigFromEnv } from "../core/index.js";
 import { JiraClient } from "../jira/client.js";
+import { formatFieldValue } from "../jira/helpers.js";
 import { formatError, baseUrl } from "./helpers.js";
 
 let _client: JiraClient | null = null;
@@ -48,7 +49,7 @@ export function registerJiraTools(server: McpServer): void {
 
   server.tool(
     "jira_get_issue",
-    "Get a Jira issue by key, returning summary, status, assignee, and description",
+    "Get a Jira issue by key, returning summary, status, assignee, and description. For other fields (custom fields, sprint, story points, etc.), use jira_get_issue_fields to discover what's available and jira_get_issue_field_values to fetch it.",
     { issueKey: z.string().describe("The issue key (e.g. 'PROJ-123')") },
     async ({ issueKey }) => {
       try {
@@ -72,6 +73,41 @@ export function registerJiraTools(server: McpServer): void {
           "--- Description ---",
           desc || "(empty)",
         ].join("\n");
+        return { content: [{ type: "text", text }] };
+      } catch (err) {
+        return { content: [{ type: "text", text: formatError(err) }], isError: true };
+      }
+    },
+  );
+
+  server.tool(
+    "jira_get_issue_fields",
+    "List every non-empty field on a Jira issue (id, human-readable name, short preview) — including custom fields. Use this to discover what data exists on an issue before fetching full values with jira_get_issue_field_values, instead of guessing field names.",
+    { issueKey: z.string().describe("The issue key (e.g. 'PROJ-123')") },
+    async ({ issueKey }) => {
+      try {
+        const entries = await getClient().getIssueFieldsSummary(issueKey);
+        const text = entries.map((e) => `${e.id} (${e.name}): ${e.preview}`).join("\n");
+        return { content: [{ type: "text", text: text || "No fields with data found." }] };
+      } catch (err) {
+        return { content: [{ type: "text", text: formatError(err) }], isError: true };
+      }
+    },
+  );
+
+  server.tool(
+    "jira_get_issue_field_values",
+    "Get the full, untruncated value of specific fields on a Jira issue by field id (e.g. 'description', 'customfield_10032'). Use jira_get_issue_fields first to find which field ids have data.",
+    {
+      issueKey: z.string().describe("The issue key (e.g. 'PROJ-123')"),
+      fields: z.array(z.string()).describe("Field ids to fetch, e.g. ['description', 'customfield_10032']"),
+    },
+    async ({ issueKey, fields }) => {
+      try {
+        const raw = await getClient().getIssueRawFields(issueKey, fields);
+        const text = fields
+          .map((id) => `${id}:\n${formatFieldValue(raw[id]) || "(empty)"}`)
+          .join("\n\n");
         return { content: [{ type: "text", text }] };
       } catch (err) {
         return { content: [{ type: "text", text: formatError(err) }], isError: true };

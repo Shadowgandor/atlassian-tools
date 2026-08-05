@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { textToAdf, adfToText, buildJql, markdownToAdf, validateAdf, descriptionToAdf } from "./helpers.js";
+import { textToAdf, adfToText, buildJql, markdownToAdf, validateAdf, descriptionToAdf, isFieldEmpty, formatFieldValue, previewFieldValue } from "./helpers.js";
 
 describe("textToAdf", () => {
   it("converts a single paragraph", () => {
@@ -310,5 +310,78 @@ describe("buildJql", () => {
 
   it("returns empty string when no filters are set", () => {
     expect(buildJql({})).toBe("");
+  });
+});
+
+describe("isFieldEmpty", () => {
+  it("treats null and undefined as empty", () => {
+    expect(isFieldEmpty(null)).toBe(true);
+    expect(isFieldEmpty(undefined)).toBe(true);
+  });
+
+  it("treats blank strings and empty arrays/objects as empty", () => {
+    expect(isFieldEmpty("")).toBe(true);
+    expect(isFieldEmpty("   ")).toBe(true);
+    expect(isFieldEmpty([])).toBe(true);
+    expect(isFieldEmpty({})).toBe(true);
+  });
+
+  it("treats an ADF doc with no text content as empty", () => {
+    expect(isFieldEmpty({ type: "doc", version: 1, content: [] })).toBe(true);
+  });
+
+  it("treats non-empty strings, numbers, and populated arrays as non-empty", () => {
+    expect(isFieldEmpty("hello")).toBe(false);
+    expect(isFieldEmpty(0)).toBe(false);
+    expect(isFieldEmpty(["a"])).toBe(false);
+    expect(isFieldEmpty({ name: "High" })).toBe(false);
+  });
+});
+
+describe("formatFieldValue", () => {
+  it("passes through strings, numbers, and booleans", () => {
+    expect(formatFieldValue("hello")).toBe("hello");
+    expect(formatFieldValue(5)).toBe("5");
+    expect(formatFieldValue(true)).toBe("true");
+  });
+
+  it("returns empty string for null/undefined", () => {
+    expect(formatFieldValue(null)).toBe("");
+    expect(formatFieldValue(undefined)).toBe("");
+  });
+
+  it("converts ADF docs to plain text", () => {
+    const adf = { type: "doc", version: 1, content: [{ type: "paragraph", content: [{ type: "text", text: "Hi there" }] }] };
+    expect(formatFieldValue(adf)).toBe("Hi there");
+  });
+
+  it("joins array items with commas", () => {
+    expect(formatFieldValue(["bug", "urgent"])).toBe("bug, urgent");
+  });
+
+  it("prefers displayName, then name, then value for objects", () => {
+    expect(formatFieldValue({ displayName: "Jane Doe", accountId: "1" })).toBe("Jane Doe");
+    expect(formatFieldValue({ name: "High" })).toBe("High");
+    expect(formatFieldValue({ value: "Backend" })).toBe("Backend");
+  });
+
+  it("falls back to JSON.stringify for unrecognized objects", () => {
+    expect(formatFieldValue({ foo: "bar" })).toBe('{"foo":"bar"}');
+  });
+});
+
+describe("previewFieldValue", () => {
+  it("collapses whitespace onto a single line", () => {
+    expect(previewFieldValue("Line one\n\nLine two")).toBe("Line one Line two");
+  });
+
+  it("truncates long values with an ellipsis", () => {
+    const long = "a".repeat(200);
+    const result = previewFieldValue(long, 20);
+    expect(result).toBe(`${"a".repeat(20)}…`);
+  });
+
+  it("does not truncate values within the limit", () => {
+    expect(previewFieldValue("short", 20)).toBe("short");
   });
 });
