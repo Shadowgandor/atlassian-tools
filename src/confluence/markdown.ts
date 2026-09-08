@@ -41,6 +41,7 @@ function extractCodeBlocks(md: string): { text: string; blocks: string[] } {
 
 function restoreCodeBlocks(html: string, blocks: string[]): string {
   return html.replace(
+    // eslint-disable-next-line no-control-regex -- NUL is the placeholder marker
     /\u0000code:(\d+)\u0000/g,
     (_match, index: string) => blocks[Number(index)],
   );
@@ -93,6 +94,7 @@ function convertTables(md: string): string {
 
 export function markdownToStorage(md: string): string {
   // Strip NUL so page content cannot forge a code-block placeholder.
+  // eslint-disable-next-line no-control-regex -- stripping NUL is the point
   const { text, blocks } = extractCodeBlocks(md.replace(/\u0000/g, ""));
   let html = text;
 

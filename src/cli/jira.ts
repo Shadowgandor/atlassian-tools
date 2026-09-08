@@ -3,8 +3,8 @@ import { Command } from "commander";
 import chalk from "chalk";
 import { loadConfigFromEnv } from "../core/auth.js";
 import { JiraClient } from "../jira/client.js";
-import { markdownToAdf, validateAdf, descriptionToAdf, adfToText, formatIssueDetail, formatFieldValue } from "../jira/helpers.js";
-import { JiraIssue, JiraSprint, DescriptionFormat } from "../jira/types.js";
+import { validateAdf, adfToText, formatIssueDetail, formatFieldValue } from "../jira/helpers.js";
+import { JiraIssue, DescriptionFormat } from "../jira/types.js";
 import { handleError, confirm } from "./helpers.js";
 
 function createClient(): JiraClient {
