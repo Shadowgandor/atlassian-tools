@@ -67,6 +67,64 @@ describe("markdownToStorage", () => {
     expect(result).toContain("plain code");
   });
 
+  it("leaves markdown inside fenced code blocks untouched", () => {
+    const md = [
+      "```markdown",
+      "# Not a heading",
+      "- not a list item",
+      "**not bold** and *not em*",
+      "[not a link](http://x)",
+      "```",
+    ].join("\n");
+    const result = markdownToStorage(md);
+    expect(result).toContain("# Not a heading");
+    expect(result).toContain("- not a list item");
+    expect(result).toContain("**not bold** and *not em*");
+    expect(result).toContain("[not a link](http://x)");
+    expect(result).not.toContain("<h1>");
+    expect(result).not.toContain("<li>");
+    expect(result).not.toContain("<strong>");
+    expect(result).not.toContain("<a href");
+  });
+
+  it("leaves a table inside a fenced code block untouched", () => {
+    const md = "```\n| A | B |\n| --- | --- |\n| 1 | 2 |\n```";
+    const result = markdownToStorage(md);
+    expect(result).toBe(
+      '<ac:structured-macro ac:name="code"><ac:plain-text-body>' +
+        "<![CDATA[| A | B |\n| --- | --- |\n| 1 | 2 |]]>" +
+        "</ac:plain-text-body></ac:structured-macro>",
+    );
+  });
+
+  it("does not wrap code block lines in paragraphs", () => {
+    const result = markdownToStorage("```\nline one\nline two\n```");
+    expect(result).not.toContain("<p>");
+    expect(result).toContain("line one\nline two");
+  });
+
+  it("converts markdown around a code block normally", () => {
+    const md = "# Title\n\n```\n# not a heading\n```\n\nAfter **bold**.";
+    const result = markdownToStorage(md);
+    expect(result).toContain("<h1>Title</h1>");
+    expect(result).toContain("# not a heading");
+    expect(result).toContain("<p>After <strong>bold</strong>.</p>");
+  });
+
+  it("handles multiple code blocks with text between them", () => {
+    const result = markdownToStorage("```\na\n```\n\nmid\n\n```js\nb\n```");
+    expect(result).toContain("<![CDATA[a]]>");
+    expect(result).toContain("<![CDATA[b]]>");
+    expect(result).toContain('<ac:parameter ac:name="language">js</ac:parameter>');
+    expect(result).toContain("<p>mid</p>");
+  });
+
+  it("ignores NUL in the source so placeholders cannot be forged", () => {
+    const result = markdownToStorage("\u0000code:0\u0000\n\n```\nreal\n```");
+    expect(result).toContain("<![CDATA[real]]>");
+    expect(result).toContain("<p>code:0</p>");
+  });
+
   it("wraps plain text in paragraphs", () => {
     expect(markdownToStorage("Hello world")).toBe("<p>Hello world</p>");
   });

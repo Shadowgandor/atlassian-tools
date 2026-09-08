@@ -6,6 +6,46 @@
  */
 import { parseTableAt, type ColumnAlign } from "../core/table.js";
 
+// ── Fenced code blocks ──────────────────────────────────────────────────────
+
+/**
+ * Marker for an extracted code block. NUL cannot survive in the source (it is
+ * stripped up front), so a placeholder can never be spoofed by page content.
+ */
+const CODE_PLACEHOLDER = "\u0000code:";
+
+/**
+ * Replace fenced code blocks with placeholders, returning the rendered macros.
+ *
+ * Extracting them up front is what keeps every later pass — tables, headings,
+ * lists, inline styles — from treating code as Markdown.
+ */
+function extractCodeBlocks(md: string): { text: string; blocks: string[] } {
+  const blocks: string[] = [];
+  const text = md.replace(
+    /```(\w+)?\n([\s\S]*?)```/g,
+    (_match, lang: string | undefined, code: string) => {
+      const langAttr = lang
+        ? `<ac:parameter ac:name="language">${lang}</ac:parameter>`
+        : "";
+      blocks.push(
+        `<ac:structured-macro ac:name="code">` +
+          `${langAttr}<ac:plain-text-body><![CDATA[${code.trimEnd()}]]></ac:plain-text-body>` +
+          `</ac:structured-macro>`,
+      );
+      return `${CODE_PLACEHOLDER}${blocks.length - 1}\u0000`;
+    },
+  );
+  return { text, blocks };
+}
+
+function restoreCodeBlocks(html: string, blocks: string[]): string {
+  return html.replace(
+    /\u0000code:(\d+)\u0000/g,
+    (_match, index: string) => blocks[Number(index)],
+  );
+}
+
 // ── Tables ───────────────────────────────────────────────────────────────────
 
 /** Inline style for a column alignment, or "" when unaligned. */
@@ -52,22 +92,9 @@ function convertTables(md: string): string {
 }
 
 export function markdownToStorage(md: string): string {
-  let html = md;
-
-  // Code blocks (fenced) — must come before inline processing
-  html = html.replace(
-    /```(\w+)?\n([\s\S]*?)```/g,
-    (_match, lang: string | undefined, code: string) => {
-      const langAttr = lang
-        ? `<ac:parameter ac:name="language">${lang}</ac:parameter>`
-        : "";
-      return (
-        `<ac:structured-macro ac:name="code">` +
-        `${langAttr}<ac:plain-text-body><![CDATA[${code.trimEnd()}]]></ac:plain-text-body>` +
-        `</ac:structured-macro>`
-      );
-    },
-  );
+  // Strip NUL so page content cannot forge a code-block placeholder.
+  const { text, blocks } = extractCodeBlocks(md.replace(/\u0000/g, ""));
+  let html = text;
 
   // Tables — before headings so cell text is never seen as a block marker
   html = convertTables(html);
@@ -116,6 +143,7 @@ export function markdownToStorage(md: string): string {
       trimmed.startsWith("<ul") ||
       trimmed.startsWith("</ul") ||
       trimmed.startsWith("<li") ||
+      trimmed.startsWith(CODE_PLACEHOLDER) ||
       trimmed.startsWith("<ac:") ||
       trimmed.startsWith("</ac:") ||
       trimmed.startsWith("<p>") ||
@@ -131,10 +159,13 @@ export function markdownToStorage(md: string): string {
     }
   }
 
-  return result
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  return restoreCodeBlocks(
+    result
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim(),
+    blocks,
+  );
 }
 
 /**

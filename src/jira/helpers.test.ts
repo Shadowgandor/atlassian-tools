@@ -254,6 +254,15 @@ describe("markdownToAdf", () => {
     ]);
   });
 
+  it("leaves markdown inside fenced code blocks untouched", () => {
+    const md = "```markdown\n# Not a heading\n| A | B |\n| --- | --- |\n| 1 | 2 |\n```";
+    const result = markdownToAdf(md) as any;
+    expect(result.content.map((n: any) => n.type)).toEqual(["codeBlock"]);
+    expect(result.content[0].content[0].text).toBe(
+      "# Not a heading\n| A | B |\n| --- | --- |\n| 1 | 2 |",
+    );
+  });
+
   it("produces a valid doc envelope", () => {
     const result = markdownToAdf("Hello") as any;
     expect(result.type).toBe("doc");
