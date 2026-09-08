@@ -254,7 +254,7 @@ Use `--description-format` to control how the description is interpreted:
 | Flag | Behaviour |
 |------|-----------|
 | `--description-format plain` | Default. Text stored verbatim. |
-| `--description-format markdown` | Parses headings (`#`–`######`), bullet/ordered lists, fenced code blocks, blockquotes, bold, italic, inline code, and links into native Jira (ADF) nodes. |
+| `--description-format markdown` | Parses headings (`#`–`######`), bullet/ordered lists, tables, fenced code blocks, blockquotes, bold, italic, inline code, and links into native Jira (ADF) nodes. |
 | `--description-format adf` | Treats the input as a raw ADF JSON string and passes it directly to the API. |
 
 ```bash
@@ -404,7 +404,7 @@ The CLI exits with a non-zero code and a clear error message on failure:
 
 ## Tips
 
-- The CLI auto-converts Markdown files to Confluence storage format.
+- The CLI auto-converts Markdown files to Confluence storage format, including GFM pipe tables (column alignment is preserved).
 - Use `--json` on `read`/`view` to get raw API output for programmatic use.
 - Use `-y` to skip interactive confirmation (only when the user has already confirmed).
 - Page/issue URLs are printed after create/update operations.

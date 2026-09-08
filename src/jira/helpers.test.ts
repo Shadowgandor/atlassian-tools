@@ -185,6 +185,75 @@ describe("markdownToAdf", () => {
     expect(result.content[2].type).toBe("bulletList");
   });
 
+  it("converts tables", () => {
+    const md = "| Name | Role |\n| --- | --- |\n| Ada | Engineer |";
+    const table = (markdownToAdf(md) as any).content[0];
+    expect(table.type).toBe("table");
+    expect(table.attrs).toEqual({ isNumberColumnEnabled: false, layout: "default" });
+    expect(table.content).toHaveLength(2);
+
+    const [headerRow, bodyRow] = table.content;
+    expect(headerRow.type).toBe("tableRow");
+    expect(headerRow.content.map((c: any) => c.type)).toEqual([
+      "tableHeader",
+      "tableHeader",
+    ]);
+    expect(headerRow.content[0].content[0].content[0].text).toBe("Name");
+    expect(bodyRow.content.map((c: any) => c.type)).toEqual([
+      "tableCell",
+      "tableCell",
+    ]);
+    expect(bodyRow.content[1].content[0].content[0].text).toBe("Engineer");
+  });
+
+  it("wraps table cell contents in a paragraph", () => {
+    const table = (markdownToAdf("| A |\n| --- |\n| 1 |") as any).content[0];
+    expect(table.content[1].content[0].content[0].type).toBe("paragraph");
+  });
+
+  it("parses inline markdown inside table cells", () => {
+    const md = "| Item |\n| --- |\n| **bold** |";
+    const table = (markdownToAdf(md) as any).content[0];
+    const cell = table.content[1].content[0].content[0].content[0];
+    expect(cell.text).toBe("bold");
+    expect(cell.marks[0].type).toBe("strong");
+  });
+
+  it("ignores column alignment, which ADF has no attribute for", () => {
+    const md = "| L | C |\n|:--|:-:|\n| a | b |";
+    const table = (markdownToAdf(md) as any).content[0];
+    expect(table.content[0].content[0].attrs).toEqual({});
+  });
+
+  it("pads short table rows to the header width", () => {
+    const md = "| A | B |\n| --- | --- |\n| 1 |";
+    const table = (markdownToAdf(md) as any).content[0];
+    expect(table.content[1].content).toHaveLength(2);
+    expect(table.content[1].content[1].content[0].content).toEqual([]);
+  });
+
+  it("does not treat a horizontal rule as a table", () => {
+    const result = markdownToAdf("Title\n\n---") as any;
+    expect(result.content.map((n: any) => n.type)).toEqual(["paragraph", "rule"]);
+  });
+
+  it("does not absorb a table into a preceding paragraph", () => {
+    const md = "Intro text\n| A |\n| --- |\n| 1 |";
+    const result = markdownToAdf(md) as any;
+    expect(result.content.map((n: any) => n.type)).toEqual(["paragraph", "table"]);
+    expect(result.content[0].content[0].text).toBe("Intro text");
+  });
+
+  it("converts a table between other blocks", () => {
+    const md = "# Title\n\n| A |\n| --- |\n| 1 |\n\n- item";
+    const result = markdownToAdf(md) as any;
+    expect(result.content.map((n: any) => n.type)).toEqual([
+      "heading",
+      "table",
+      "bulletList",
+    ]);
+  });
+
   it("produces a valid doc envelope", () => {
     const result = markdownToAdf("Hello") as any;
     expect(result.type).toBe("doc");

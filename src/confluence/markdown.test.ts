@@ -79,6 +79,87 @@ describe("markdownToStorage", () => {
     expect(result).toContain("<li>item</li>");
   });
 
+  it("converts tables", () => {
+    const md = "| Name | Role |\n| --- | --- |\n| Ada | Engineer |";
+    const result = markdownToStorage(md);
+    expect(result).toBe(
+      "<table>\n<tbody>\n" +
+        "<tr><th>Name</th><th>Role</th></tr>\n" +
+        "<tr><td>Ada</td><td>Engineer</td></tr>\n" +
+        "</tbody>\n</table>",
+    );
+  });
+
+  it("applies column alignment from the delimiter row", () => {
+    const md = "| L | C | R |\n|:--|:-:|--:|\n| a | b | c |";
+    const result = markdownToStorage(md);
+    expect(result).toContain('<th style="text-align: left;">L</th>');
+    expect(result).toContain('<th style="text-align: center;">C</th>');
+    expect(result).toContain('<th style="text-align: right;">R</th>');
+    expect(result).toContain('<td style="text-align: center;">b</td>');
+  });
+
+  it("leaves unaligned columns unstyled", () => {
+    const result = markdownToStorage("| A |\n| --- |\n| 1 |");
+    expect(result).toContain("<th>A</th>");
+    expect(result).not.toContain("style=");
+  });
+
+  it("converts inline markdown inside table cells", () => {
+    const md = "| Item | Note |\n| --- | --- |\n| **bold** | `code` |";
+    const result = markdownToStorage(md);
+    expect(result).toContain("<td><strong>bold</strong></td>");
+    expect(result).toContain("<td><code>code</code></td>");
+  });
+
+  it("does not wrap table rows in paragraphs", () => {
+    const result = markdownToStorage("| A |\n| --- |\n| 1 |");
+    expect(result).not.toContain("<p>");
+  });
+
+  it("handles tables without outer pipes", () => {
+    const result = markdownToStorage("A | B\n--- | ---\n1 | 2");
+    expect(result).toContain("<tr><th>A</th><th>B</th></tr>");
+    expect(result).toContain("<tr><td>1</td><td>2</td></tr>");
+  });
+
+  it("pads short rows and truncates long ones to the header width", () => {
+    const md = "| A | B |\n| --- | --- |\n| 1 |\n| 1 | 2 | 3 |";
+    const result = markdownToStorage(md);
+    expect(result).toContain("<tr><td>1</td><td></td></tr>");
+    expect(result).toContain("<tr><td>1</td><td>2</td></tr>");
+    expect(result).not.toContain("<td>3</td>");
+  });
+
+  it("keeps escaped pipes inside cells", () => {
+    const result = markdownToStorage("| A | B |\n| --- | --- |\n| a \\| b | c |");
+    expect(result).toContain("<td>a | b</td>");
+  });
+
+  it("ends the table at a blank line", () => {
+    const md = "| A |\n| --- |\n| 1 |\n\nAfter";
+    const result = markdownToStorage(md);
+    expect(result).toContain("</table>");
+    expect(result).toContain("<p>After</p>");
+    expect(result.indexOf("</table>")).toBeLessThan(result.indexOf("<p>After"));
+  });
+
+  it("does not treat a setext heading or rule as a table", () => {
+    expect(markdownToStorage("Title\n---")).not.toContain("<table>");
+  });
+
+  it("does not treat a pipe-free line as a table", () => {
+    expect(markdownToStorage("a | b\nnot a delimiter")).not.toContain("<table>");
+  });
+
+  it("converts a table surrounded by other blocks", () => {
+    const md = "# Title\n\n| A |\n| --- |\n| 1 |\n\n- item";
+    const result = markdownToStorage(md);
+    expect(result).toContain("<h1>Title</h1>");
+    expect(result).toContain("<tr><th>A</th></tr>");
+    expect(result).toContain("<li>item</li>");
+  });
+
   it("collapses excessive newlines", () => {
     const md = "A\n\n\n\n\nB";
     const result = markdownToStorage(md);

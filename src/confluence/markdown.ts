@@ -4,6 +4,53 @@
  * Handles the most common patterns. For full fidelity, consider
  * adding a proper parser (e.g. marked/remark) later.
  */
+import { parseTableAt, type ColumnAlign } from "../core/table.js";
+
+// ── Tables ───────────────────────────────────────────────────────────────────
+
+/** Inline style for a column alignment, or "" when unaligned. */
+function alignStyle(align: ColumnAlign): string {
+  return align ? ` style="text-align: ${align};"` : "";
+}
+
+/**
+ * Convert GFM pipe tables to storage-format `<table>` blocks.
+ *
+ * Runs before inline processing so cell contents still hold raw Markdown —
+ * the bold/code/link passes then apply to them like any other text.
+ */
+function convertTables(md: string): string {
+  const lines = md.split("\n");
+  const out: string[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const table = parseTableAt(lines, i);
+    if (!table) {
+      out.push(lines[i]);
+      continue;
+    }
+
+    const styles = table.aligns.map(alignStyle);
+    const cell = (tag: string, text: string, column: number) =>
+      `<${tag}${styles[column]}>${text}</${tag}>`;
+
+    out.push("<table>");
+    out.push("<tbody>");
+    out.push(
+      `<tr>${table.headers.map((h, c) => cell("th", h, c)).join("")}</tr>`,
+    );
+    for (const row of table.rows) {
+      out.push(`<tr>${row.map((v, c) => cell("td", v, c)).join("")}</tr>`);
+    }
+    out.push("</tbody>");
+    out.push("</table>");
+
+    i = table.end - 1;
+  }
+
+  return out.join("\n");
+}
+
 export function markdownToStorage(md: string): string {
   let html = md;
 
@@ -21,6 +68,9 @@ export function markdownToStorage(md: string): string {
       );
     },
   );
+
+  // Tables — before headings so cell text is never seen as a block marker
+  html = convertTables(html);
 
   // Headings
   html = html.replace(/^######\s+(.+)$/gm, "<h6>$1</h6>");
@@ -69,7 +119,11 @@ export function markdownToStorage(md: string): string {
       trimmed.startsWith("<ac:") ||
       trimmed.startsWith("</ac:") ||
       trimmed.startsWith("<p>") ||
-      trimmed.startsWith("<table")
+      trimmed.startsWith("<table") ||
+      trimmed.startsWith("</table") ||
+      trimmed.startsWith("<tbody") ||
+      trimmed.startsWith("</tbody") ||
+      trimmed.startsWith("<tr")
     ) {
       result.push(line);
     } else {

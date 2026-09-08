@@ -1,4 +1,5 @@
 import { DescriptionFormat, IssueSearchOptions, JiraIssue, JiraFieldEntry } from "./types.js";
+import { parseTableAt, type MarkdownTable } from "../core/table.js";
 
 // ── Internal ADF node types ─────────────────────────────────────────────────
 
@@ -158,6 +159,37 @@ function parseInline(text: string): AdfNode[] {
   return nodes;
 }
 
+// ── Markdown tables to ADF ──────────────────────────────────────────────────
+
+/**
+ * Build an ADF `table` node from a parsed GFM table.
+ *
+ * ADF has no per-column alignment attribute, so the delimiter row's `:` markers
+ * only serve to detect the table here and are otherwise dropped.
+ */
+function tableToAdf(table: MarkdownTable): AdfNode {
+  const cell = (type: string, text: string): AdfNode => ({
+    type,
+    attrs: {},
+    content: [{ type: "paragraph", content: parseInline(text) }],
+  });
+
+  return {
+    type: "table",
+    attrs: { isNumberColumnEnabled: false, layout: "default" },
+    content: [
+      {
+        type: "tableRow",
+        content: table.headers.map((h) => cell("tableHeader", h)),
+      },
+      ...table.rows.map((row) => ({
+        type: "tableRow",
+        content: row.map((v) => cell("tableCell", v)),
+      })),
+    ],
+  };
+}
+
 // ── Markdown to ADF ─────────────────────────────────────────────────────────
 
 export function markdownToAdf(markdown: string): unknown {
@@ -201,6 +233,14 @@ export function markdownToAdf(markdown: string): unknown {
         content: parseInline(headingMatch[2]),
       });
       i++;
+      continue;
+    }
+
+    // Table — before the horizontal rule so a `|---|` delimiter is not a rule
+    const table = parseTableAt(lines, i);
+    if (table) {
+      content.push(tableToAdf(table));
+      i = table.end;
       continue;
     }
 
@@ -265,7 +305,8 @@ export function markdownToAdf(markdown: string): unknown {
       !/^\d+\.\s/.test(lines[i]) &&
       !lines[i].startsWith("```") &&
       !lines[i].startsWith("> ") &&
-      !/^(---+|\*\*\*+|___+)\s*$/.test(lines[i])
+      !/^(---+|\*\*\*+|___+)\s*$/.test(lines[i]) &&
+      !parseTableAt(lines, i)
     ) {
       paraLines.push(lines[i]);
       i++;

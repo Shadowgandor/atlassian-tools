@@ -9,8 +9,8 @@ CLI and MCP server for Atlassian Cloud. Manage Confluence pages and Jira issues 
 - **Shared auth** — One set of credentials (`ATLASSIAN_URL`, `ATLASSIAN_EMAIL`, `ATLASSIAN_TOKEN`) for all products
 - **CLI** — `atlassian` command with product subcommands, interactive confirmations, coloured output
 - **MCP server** — Expose all operations as tools for AI agents (Claude Code, etc.)
-- **Markdown support** — Automatically converts `.md` files to Confluence storage format; and parses markdown headings/lists/bold/italic into native ADF nodes for Jira descriptions
-- **Flexible Jira descriptions** — Three formats: `plain` (verbatim), `markdown` (headings, lists, inline styles), `adf` (raw ADF JSON); load from inline text or a file
+- **Markdown support** — Automatically converts `.md` files to Confluence storage format; and parses markdown headings/lists/tables/bold/italic into native ADF nodes for Jira descriptions
+- **Flexible Jira descriptions** — Three formats: `plain` (verbatim), `markdown` (headings, lists, tables, inline styles), `adf` (raw ADF JSON); load from inline text or a file
 - **Secure by design** — Credentials are read from environment variables only, never written to disk
 
 ## Installation
@@ -290,14 +290,15 @@ Or without a global install:
 
 ```
 src/
-├── core/           # Shared: auth, HTTP client, types, markdown converter
+├── core/           # Shared: auth, HTTP client, types, table parser
 │   ├── client.ts   # Generic Atlassian HTTP client (auth, fetch, errors)
 │   ├── auth.ts     # Environment-based config loader
-│   ├── markdown.ts # Markdown → Confluence storage format converter
+│   ├── table.ts    # Shared GFM pipe-table parser (used by both converters)
 │   ├── types.ts    # Shared TypeScript interfaces
 │   └── index.ts    # Barrel export
 ├── confluence/     # Confluence-specific client + types
 │   ├── client.ts   # Confluence REST API client
+│   ├── markdown.ts # Markdown → Confluence storage format converter
 │   ├── types.ts    # Confluence interfaces
 │   └── index.ts    # Barrel export
 ├── jira/           # Jira-specific client + types
