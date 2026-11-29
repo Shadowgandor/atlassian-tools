@@ -2,14 +2,11 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { createRequire } from "module";
 import { registerConfluenceTools } from "./confluence.js";
 import { registerJiraTools } from "./jira.js";
+import { VERSION } from "../core/version.js";
 
-const require = createRequire(import.meta.url);
-const { version } = require("../../package.json") as { version: string };
-
-const server = new McpServer({ name: "atlassian", version });
+const server = new McpServer({ name: "atlassian", version: VERSION });
 
 registerConfluenceTools(server);
 registerJiraTools(server);
