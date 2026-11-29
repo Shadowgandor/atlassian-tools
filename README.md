@@ -11,7 +11,7 @@ CLI and MCP server for Atlassian Cloud. Manage Confluence pages and Jira issues 
 - **MCP server** — Expose all operations as tools for AI agents (Claude Code, etc.)
 - **Markdown support** — Automatically converts `.md` files to Confluence storage format; and parses markdown headings/lists/tables/bold/italic into native ADF nodes for Jira descriptions
 - **Flexible Jira descriptions** — Three formats: `plain` (verbatim), `markdown` (headings, lists, tables, inline styles), `adf` (raw ADF JSON); load from inline text or a file
-- **Secure by design** — Credentials are read from environment variables only, never written to disk
+- **Secure by design** — Credentials are read from environment variables or an optional config file you create; the tool never writes, logs or prints your token
 
 ## Installation
 
@@ -61,6 +61,18 @@ export ATLASSIAN_TOKEN="your-api-token"
 ```
 
 Generate an API token at https://id.atlassian.com/manage-profile/security/api-tokens
+
+Instead of environment variables, you can put the values in `~/.config/atlassian/config.json` (`%USERPROFILE%\.config\atlassian\config.json` on Windows). Environment variables take priority, and the file fills in any that are missing:
+
+```json
+{
+  "url": "https://your-instance.atlassian.net",
+  "email": "you@example.com",
+  "token": "your-api-token"
+}
+```
+
+The file is plain text, so on macOS and Linux make it readable only by you with `chmod 600 ~/.config/atlassian/config.json`.
 
 > **Migration note:** The legacy `CONFLUENCE_URL`, `CONFLUENCE_EMAIL`, and `CONFLUENCE_TOKEN` variables are still supported. `CONFLUENCE_URL` is expected to include `/wiki` — the tool strips it automatically.
 
