@@ -25,6 +25,33 @@ Or run without installing:
 npx atlassian-tools atlassian confluence auth
 ```
 
+### Standalone binary (no Node.js, npm, or admin rights required)
+
+For machines where you can't install software, such as managed laptops, each [GitHub release](https://github.com/Shadowgandor/atlassian-tools/releases) ships self-contained executables for Windows, macOS and Linux with the runtime built in. Download one file into a folder you own and run it. Nothing gets installed.
+
+**Windows (PowerShell, no admin):**
+
+```powershell
+$dir = "$env:LOCALAPPDATA\Programs\atlassian"
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+$ProgressPreference = "SilentlyContinue"
+Invoke-WebRequest "https://github.com/Shadowgandor/atlassian-tools/releases/latest/download/atlassian-windows-x64.exe" -OutFile "$dir\atlassian.exe"
+Unblock-File "$dir\atlassian.exe"
+& "$dir\atlassian.exe" --version
+```
+
+**macOS / Linux:**
+
+```bash
+mkdir -p ~/bin
+curl -fsSL -o ~/bin/atlassian \
+  https://github.com/Shadowgandor/atlassian-tools/releases/latest/download/atlassian-darwin-arm64   # or -darwin-x64, -linux-x64, -linux-arm64
+chmod +x ~/bin/atlassian
+~/bin/atlassian --version
+```
+
+See **[docs/standalone-binaries.md](docs/standalone-binaries.md)** for the full guide. It covers adding the folder to PATH without admin rights, setting credentials on Windows, verifying checksums, using the binaries with Claude Code and MCP, updating, troubleshooting (SmartScreen, Gatekeeper, AppLocker) and building them yourself.
+
 ### Environment variables
 
 ```bash
@@ -233,6 +260,8 @@ Or without a global install:
 }
 ```
 
+With the [standalone binary](docs/standalone-binaries.md), set `command` to its full path, e.g. `"/Users/you/bin/atlassian-mcp"` or, on Windows, `"C:\\Users\\you\\AppData\\Local\\Programs\\atlassian\\atlassian-mcp.exe"`.
+
 ### Available tools
 
 #### Confluence
@@ -295,6 +324,7 @@ src/
 │   ├── auth.ts     # Environment-based config loader
 │   ├── table.ts    # Shared GFM pipe-table parser (used by both converters)
 │   ├── types.ts    # Shared TypeScript interfaces
+│   ├── version.ts  # Package version (inlined into standalone binaries)
 │   └── index.ts    # Barrel export
 ├── confluence/     # Confluence-specific client + types
 │   ├── client.ts   # Confluence REST API client

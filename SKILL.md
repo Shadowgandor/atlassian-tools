@@ -12,7 +12,7 @@ Use this skill whenever the user wants to interact with Atlassian Confluence or 
 
 ## Prerequisites
 
-The `atlassian` CLI must be installed and the following environment variables must be set:
+The `atlassian` CLI must be available on PATH — either installed via npm or as a [standalone binary](docs/standalone-binaries.md) (no Node.js needed; on Windows it is `atlassian.exe`, which Git Bash and PowerShell both run as `atlassian`). The following environment variables must be set:
 
 ```
 ATLASSIAN_URL    — e.g. https://myteam.atlassian.net
