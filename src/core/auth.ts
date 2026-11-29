@@ -14,7 +14,9 @@ interface ConfigFile {
 function readConfigFile(): ConfigFile {
   try {
     if (!existsSync(CONFIG_PATH)) return {};
-    const raw = readFileSync(CONFIG_PATH, "utf-8");
+    // Strip a UTF-8 byte-order mark: Windows PowerShell 5.1 (`Set-Content -Encoding UTF8`)
+    // and older Notepad versions write one, and JSON.parse rejects it.
+    const raw = readFileSync(CONFIG_PATH, "utf-8").replace(/^\uFEFF/, "");
     return JSON.parse(raw) as ConfigFile;
   } catch {
     return {};
@@ -32,6 +34,10 @@ function detectProfilePath(): string {
     return existsSync(bashProfile) ? bashProfile : join(home, ".bashrc");
   }
   return join(home, ".profile");
+}
+
+function isWindowsNativeShell(): boolean {
+  return process.platform === "win32" && !process.env.SHELL;
 }
 
 export function loadConfigFromEnv(): AtlassianConfig {
@@ -62,17 +68,25 @@ export function loadConfigFromEnv(): AtlassianConfig {
     `  ATLASSIAN_TOKEN = ${token ? "(set)" : "(not set)"}`,
   ].join("\n");
 
-  const exports = [
-    ...(!baseUrl ? [`  export ATLASSIAN_URL="https://your-instance.atlassian.net"`] : []),
-    ...(!email   ? [`  export ATLASSIAN_EMAIL="you@example.com"`] : []),
-    ...(!token   ? [`  export ATLASSIAN_TOKEN="your-api-token"`] : []),
-  ].join("\n");
+  const examples = ([
+    ["ATLASSIAN_URL", baseUrl, "https://your-instance.atlassian.net"],
+    ["ATLASSIAN_EMAIL", email, "you@example.com"],
+    ["ATLASSIAN_TOKEN", token, "your-api-token"],
+  ] as const)
+    .filter(([, value]) => !value)
+    .map(([k, , example]) => [k, example] as const);
+
+  // PowerShell and cmd on Windows don't set SHELL; Git Bash does and gets the Unix advice.
+  const option1 = isWindowsNativeShell()
+    ? `Option 1 — set user environment variables in PowerShell (no admin rights needed), then open a new terminal:\n\n` +
+      examples.map(([k, v]) => `  [Environment]::SetEnvironmentVariable("${k}", "${v}", "User")`).join("\n")
+    : `Option 1 — add to ${detectProfilePath()}:\n\n` +
+      examples.map(([k, v]) => `  export ${k}="${v}"`).join("\n");
 
   throw new Error(
     `Missing required environment ${label}: ${missing.join(", ")}\n\n` +
     `${status}\n\n` +
-    `Option 1 — add to ${detectProfilePath()}:\n\n` +
-    `${exports}\n\n` +
+    `${option1}\n\n` +
     `Option 2 — create ${CONFIG_PATH}:\n\n` +
     `  {\n    "url": "https://your-instance.atlassian.net",\n    "email": "you@example.com",\n    "token": "your-api-token"\n  }\n\n` +
     `Generate a token at: https://id.atlassian.com/manage-profile/security/api-tokens`,

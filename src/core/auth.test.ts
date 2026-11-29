@@ -1,4 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest"; // vi not needed yet
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
 import { loadConfigFromEnv } from "./auth.js";
 
 describe("loadConfigFromEnv", () => {
@@ -111,5 +114,89 @@ describe("loadConfigFromEnv", () => {
 
   it("error message mentions config file as an alternative", () => {
     expect(() => loadConfigFromEnv()).toThrow(/config\.json/);
+  });
+});
+
+describe("loadConfigFromEnv on Windows", () => {
+  const savedShell = process.env.SHELL;
+  const savedPlatform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  const envKeys = ["ATLASSIAN_URL", "ATLASSIAN_EMAIL", "ATLASSIAN_TOKEN", "CONFLUENCE_URL", "CONFLUENCE_EMAIL", "CONFLUENCE_TOKEN"];
+  const savedEnv: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    for (const key of envKeys) {
+      savedEnv[key] = process.env[key];
+      delete process.env[key];
+    }
+    Object.defineProperty(process, "platform", { value: "win32" });
+  });
+
+  afterEach(() => {
+    Object.defineProperty(process, "platform", savedPlatform);
+    if (savedShell !== undefined) process.env.SHELL = savedShell;
+    else delete process.env.SHELL;
+    for (const key of envKeys) {
+      if (savedEnv[key] !== undefined) process.env[key] = savedEnv[key];
+      else delete process.env[key];
+    }
+  });
+
+  it("suggests PowerShell user environment variables in PowerShell/cmd", () => {
+    delete process.env.SHELL;
+    process.env.ATLASSIAN_URL = "https://test.atlassian.net";
+    let message = "";
+    try { loadConfigFromEnv(); } catch (err) { message = (err as Error).message; }
+    expect(message).toContain('[Environment]::SetEnvironmentVariable("ATLASSIAN_TOKEN", "your-api-token", "User")');
+    expect(message).not.toContain('SetEnvironmentVariable("ATLASSIAN_URL"');
+    expect(message).not.toContain("export ");
+  });
+
+  it("keeps the Unix advice in Git Bash, which sets SHELL", () => {
+    process.env.SHELL = "/usr/bin/bash";
+    expect(() => loadConfigFromEnv()).toThrow(/export ATLASSIAN_URL=/);
+  });
+});
+
+describe("config file", () => {
+  const envKeys = ["ATLASSIAN_URL", "ATLASSIAN_EMAIL", "ATLASSIAN_TOKEN", "CONFLUENCE_URL", "CONFLUENCE_EMAIL", "CONFLUENCE_TOKEN"];
+  const savedEnv: Record<string, string | undefined> = {};
+  let home: string;
+
+  beforeEach(() => {
+    for (const key of envKeys) {
+      savedEnv[key] = process.env[key];
+      delete process.env[key];
+    }
+    home = mkdtempSync(join(tmpdir(), "atlassian-auth-"));
+    vi.resetModules();
+    vi.doMock("os", async (importOriginal) => ({ ...(await importOriginal<typeof import("os")>()), homedir: () => home }));
+  });
+
+  afterEach(() => {
+    vi.doUnmock("os");
+    rmSync(home, { recursive: true, force: true });
+    for (const key of envKeys) {
+      if (savedEnv[key] !== undefined) process.env[key] = savedEnv[key];
+      else delete process.env[key];
+    }
+  });
+
+  function writeConfig(contents: string) {
+    mkdirSync(join(home, ".config", "atlassian"), { recursive: true });
+    writeFileSync(join(home, ".config", "atlassian", "config.json"), contents, "utf-8");
+  }
+
+  const json = JSON.stringify({ url: "https://file.atlassian.net", email: "f@b.com", token: "file-tok" });
+
+  it("reads credentials from the config file", async () => {
+    writeConfig(json);
+    const { loadConfigFromEnv: load } = await import("./auth.js");
+    expect(load()).toEqual({ baseUrl: "https://file.atlassian.net", email: "f@b.com", token: "file-tok" });
+  });
+
+  it("accepts a config file with a UTF-8 byte-order mark (Windows PowerShell 5.1)", async () => {
+    writeConfig("\uFEFF" + json);
+    const { loadConfigFromEnv: load } = await import("./auth.js");
+    expect(load().token).toBe("file-tok");
   });
 });
